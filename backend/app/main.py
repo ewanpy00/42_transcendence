@@ -14,6 +14,10 @@ from app.core.config import get_settings
 logger = logging.getLogger("app")
 settings = get_settings()
 
+if len(settings.secret_key) < 32:
+    # Fail at startup instead of answering 500 on the first login.
+    raise RuntimeError("SECRET_KEY must be set and at least 32 characters long (openssl rand -hex 32)")
+
 app = FastAPI(
     title=settings.app_name,
     version="1.0.0",
