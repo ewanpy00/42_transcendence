@@ -9,6 +9,7 @@
   - [Builds and storage](#builds-and-storage)
   - [Commands](#commands)
 - [Environment and secrets](#environment-and-secrets)
+- [CI](#ci)
 
 ## Docker
 
@@ -96,3 +97,20 @@ API docs: **http://localhost:8080/api/docs**.
 - Never include real passwords, tokens or private keys in Git, images, logs or documentation.
 
 First-run commands: [README](../README.md#quick-start).
+
+## CI
+
+Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
+Runs when a pull request into `develop` or `main` is opened, reopened or updated
+with new commits. A push without an open PR does not trigger this workflow.
+
+| Job | Runtime | Checks |
+| --- | --- | --- |
+| Backend checks | Python 3.12 | Install `backend/requirements-dev.txt`, run Pytest and Ruff |
+| Frontend checks | Node.js 24 | Run `npm ci`, ESLint and the production build |
+
+- Jobs run independently on separate temporary Ubuntu runners provided by GitHub.
+- A failed command fails its job. Results and logs appear in the PR checks and Actions tab.
+- Ruff settings are stored in `backend/ruff.toml`; frontend commands are defined in `frontend/package.json`.
+- CI checks code; it does not deploy the application or start the Compose stack.
+- To block merges on failure, make both jobs required status checks in the GitHub rules for `develop` and `main`. The workflow alone does not enforce this.
