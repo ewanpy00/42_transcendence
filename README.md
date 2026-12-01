@@ -31,7 +31,10 @@ Set these values in `.env`:
 ```dotenv
 POSTGRES_DB=transcendence
 POSTGRES_USER=transcendence
+SECRET_KEY=<output of: openssl rand -hex 32>
 ```
+
+`SECRET_KEY` signs login tokens; the backend does not start without it.
 
 2. Create the database password file **once**.
 
