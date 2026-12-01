@@ -3,13 +3,13 @@ import os
 # Must be set before `app` is imported: settings are read at import time.
 os.environ.setdefault("SECRET_KEY", "test-secret-key-that-is-long-enough-0123456789")
 
-import fakeredis  # noqa: E402
-import pytest  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
+import fakeredis
+import pytest
+from fastapi.testclient import TestClient
 
-from app.core.deps import get_redis, get_user_repository  # noqa: E402
-from app.main import app  # noqa: E402
-from app.services.auth import InMemoryUserRepository  # noqa: E402
+from app.core.deps import get_redis, get_user_repository
+from app.main import app
+from app.services.auth import InMemoryUserRepository
 
 
 @pytest.fixture

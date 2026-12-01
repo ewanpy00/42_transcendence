@@ -8,6 +8,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 def _import_app(secret_key: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, "-c", "import app.main"],
+        check=False,
         cwd=BACKEND,
         env={"SECRET_KEY": secret_key, "PATH": ""},
         capture_output=True,
