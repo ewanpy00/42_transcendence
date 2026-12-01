@@ -12,42 +12,48 @@ frontend/   React SPA (feature-based)
 cli/        CLI built on the public API
 deploy/     nginx, backups, monitoring
 docs/       architecture, DB schema, API, issues
-scripts/    helper scripts (issue generation, etc.)
+scripts/    local setup and helper scripts
 ```
 
-## Quick start
+## First start
 
-Requirements: Docker with Docker Compose, Make and OpenSSL. Docker must be running.
+Requirements: Docker with Docker Compose, Make and OpenSSL 1.1.1 or later.
+Docker must be running; local ports 443 and 8080 must be available.
 Run all commands from the repository root.
 
-1. On first setup, copy the configuration template:
+1. Prepare local configuration and secrets:
 
 ```bash
-cp .env.example .env
+make setup
 ```
 
-Set these values in `.env`:
+This creates `.env` from `.env.example`, a PostgreSQL password and a self-signed
+TLS certificate for `localhost`. Existing configuration and password files are
+preserved. The TLS pair is recreated if either file is missing or empty.
+
+2. Edit `.env` and set:
 
 ```dotenv
 POSTGRES_DB=transcendence
 POSTGRES_USER=transcendence
+FRONTEND_URL=https://localhost
 ```
 
-2. Create the database password file **once**.
-
-> If `secrets/postgres_password.txt` already exists, skip this step.
-> Do not overwrite your existing password file.
+Generate an application signing key and paste the result into `SECRET_KEY` in `.env`:
 
 ```bash
-mkdir -p secrets
-chmod 700 secrets
-(umask 077; openssl rand -hex 32 > secrets/postgres_password.txt)
+openssl rand -hex 32
 ```
 
-Never commit `.env` or `secrets/`. Changing this file after database initialization
-does not change the password stored in PostgreSQL.
+Keep an existing `SECRET_KEY`; do not regenerate it on every start.
+Never commit `.env` or `secrets/`. Changing the PostgreSQL password file after
+database initialization does not change the password stored in the database.
 
-3. Build and start the services:
+Continue with [Quick start](#quick-start) once the configuration is ready.
+
+## Quick start
+
+For an already configured project, run from the repository root:
 
 ```bash
 make up
@@ -56,11 +62,22 @@ make ps
 
 Wait until all five services report `healthy`, then open:
 
-- Website: http://localhost:8080
-- API health: http://localhost:8080/api/v1/health
-- API documentation: http://localhost:8080/api/docs
+- Website: https://localhost
+- API health: https://localhost/api/v1/health
+- API documentation: https://localhost/api/docs
 
-The current local setup uses HTTP
+HTTP requests to `http://localhost:8080` redirect to HTTPS (except the nginx health probe).
+`make up` runs setup again before building and starting containers.
+
+The certificate is self-signed, so browsers display a trust warning until it is
+trusted on that computer. Only import `secrets/nginx/localhost.crt`, never the private
+key. WebSocket clients may also require certificate trust to connect over WSS.
+
+Check HTTPS from the terminal without changing system trust:
+
+```bash
+curl --cacert secrets/nginx/localhost.crt https://localhost/api/v1/health
+```
 
 View logs with `make logs` (Ctrl+C exits the log viewer). Stop the services with
 `make down`; database volumes are preserved. Do not use `docker compose down -v`

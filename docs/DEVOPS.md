@@ -9,22 +9,26 @@
   - [Builds and storage](#builds-and-storage)
   - [Commands](#commands)
 - [Environment and secrets](#environment-and-secrets)
+- [CI (OPS-03)](#ci-ops-03)
+- [HTTPS and WebSocket](#https-and-websocket)
 
 ## Docker
 
-First-run configuration: [README](../README.md#quick-start).
+First-start configuration: [README](../README.md#first-start).
+
+Quick-start configuration: [README](../README.md#quick-start).
 
 ### Services
 
 | Service | Purpose | Internal address |
 | --- | --- | --- |
-| `nginx` | Entry point; routes requests to frontend and backend | `nginx:80` |
+| `nginx` | HTTPS entry point; HTTP redirects and health probe | `nginx:443`, `nginx:80` |
 | `frontend` | React build served by its own nginx | `frontend:80` |
 | `backend` | Python / FastAPI application | `backend:8000` |
 | `postgres` | Persistent application database | `postgres:5432` |
 | `redis` | Temporary state and event coordination for backend integration | `redis:6379` |
 
-Only nginx is published to the host: **http://localhost:8080**.
+Only nginx is published to the host: **https://localhost** and **http://localhost:8080**.
 
 ### Startup order
 
@@ -33,20 +37,26 @@ Only nginx is published to the host: **http://localhost:8080**.
 3. nginx starts after backend and frontend are healthy.
 
 All health checks run every 20 seconds. nginx checks the frontend through its
-proxy; backend checks `/health`, without testing database connectivity.
+proxy at `/nginx-health` over internal HTTP; backend checks `/health`, without testing database connectivity.
 An unhealthy status alone does not restart a container. All services use
 `restart: unless-stopped` to restart after process exit.
 
 ### Connections
 
 ```mermaid
-flowchart LR
-    Browser[Browser: localhost:8080] --> N[nginx:80]
-    N -->|/| F[frontend:80]
-    N -->|/api/| B[backend:8000]
+flowchart TD
+    Browser[Browser] -->|HTTP localhost:8080| H[nginx:80]
+    H -->|308: use https://localhost| Browser
+    Browser -->|HTTPS / WSS localhost:443| N[nginx:443]
+    N -->|HTTP /| F[frontend:80]
+    N -->|HTTP /api/| B[backend:8000]
+    N -->|WS /ws| B
     B .-> P[postgres:5432]
     B .-> R[redis:6379]
 ```
+
+Both nginx nodes are ports of the same container. After the HTTP redirect, the
+browser makes a new HTTPS request. TLS ends at nginx; internal traffic is unencrypted.
 
 Compose creates a shared default network. Services resolve each other by service
 name. Backend connection settings are provided; application database/Redis
@@ -67,7 +77,8 @@ integration is implemented by the backend/database developers.
 Run from the repository root:
 
 ```sh
-make up     # Build and start services
+make setup  # Prepare local configuration, password and TLS files
+make up     # Run setup, build and start services
 make ps     # Show service status
 make logs   # Follow logs; Ctrl+C exits the viewer
 make down   # Remove containers and network; keep named volumes
@@ -75,9 +86,9 @@ make down   # Remove containers and network; keep named volumes
 
 `docker compose down -v` deletes project volumes and their data.
 
-API check: **http://localhost:8080/api/v1/health**.
+API check: **https://localhost/api/v1/health**.
 
-API docs: **http://localhost:8080/api/docs**.
+API docs: **https://localhost/api/docs**.
 
 ## Environment and secrets
 
@@ -95,4 +106,38 @@ API docs: **http://localhost:8080/api/docs**.
 - Changing the password file does not update the password in an initialized PostgreSQL database.
 - Never include real passwords, tokens or private keys in Git, images, logs or documentation.
 
-First-run commands: [README](../README.md#quick-start).
+First-run commands: [README](../README.md#first-start).
+
+## CI (OPS-03)
+
+CI means Continuous Integration: automated checks before merging changes.
+The workflow is implemented in `feature/ops-03-ci`; this branch does not yet
+include it. After integration, its file is `.github/workflows/ci.yml`.
+
+| Job | Runtime | Checks |
+| --- | --- | --- |
+| Backend checks | Python 3.12 | Install `requirements-dev.txt`, run Pytest and Ruff |
+| Frontend checks | Node.js 24 | Run `npm ci`, ESLint and the production build |
+
+- Runs when a PR into `develop` or `main` is opened, reopened or updated with new commits.
+- Jobs run independently on temporary GitHub-hosted Ubuntu runners.
+- Failed commands fail the job; results and logs appear in the PR and Actions tab.
+- To block merges, the repository owner must configure both jobs as required status checks for `develop` and `main`.
+- This workflow checks code; it does not deploy the application or start Docker Compose.
+
+## HTTPS and WebSocket
+
+- nginx terminates TLS on port 443; internal upstream connections use HTTP.
+- HTTP on host port 8080 redirects to `https://localhost` with status 308. `/nginx-health` remains available over HTTP for container probes.
+- `/` routes to frontend, `/api/` routes to backend, and exact path `/ws` forwards WebSocket upgrades to backend.
+- WebSocket clients use `wss://localhost/ws`. Proxy read/send idle timeouts are 120 seconds; heartbeat traffic must prevent idle disconnects.
+- TLS files: `secrets/nginx/localhost.crt` and `localhost.key`, mounted read-only at `/etc/nginx/certs`.
+- `make setup` calls `scripts/first_start_setup.sh`. It creates missing `.env` and database password files and preserves existing ones. It generates a TLS pair if either file is missing or empty; a nonempty pair is preserved without checking expiry or validity.
+- The certificate is self-signed for `localhost` and `127.0.0.1`, valid for 365 days. Browser trust must be configured separately; never import or share the private key.
+- nginx WebSocket routing is configured; end-to-end WSS verification requires the backend `/ws` implementation.
+
+Verify HTTPS without changing system trust:
+
+```sh
+curl --cacert secrets/nginx/localhost.crt https://localhost/api/v1/health
+```
