@@ -1,3 +1,5 @@
+import time
+
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
@@ -14,6 +16,23 @@ def access_token(client, username="alice"):
     )
     r = client.post("/api/v1/auth/login", json={"email": f"{username}@example.com", "password": "s3cret-pass"})
     return r.json()["access_token"]
+
+
+def wait_until(condition, timeout=2.0):
+    """Server-side cleanup runs after the client closes, so poll for it."""
+    deadline = time.monotonic() + timeout
+    while not condition():
+        assert time.monotonic() < deadline, "condition not met in time"
+        time.sleep(0.01)
+
+
+@pytest.fixture(autouse=True)
+def no_leftover_connections():
+    """Every test starts and ends with no live sockets: user ids restart at 1
+    in each test, so a socket left over from a previous test would be counted."""
+    wait_until(lambda: not manager.online_user_ids())
+    yield
+    wait_until(lambda: not manager.online_user_ids())
 
 
 def expect_close(session, code):
@@ -144,7 +163,7 @@ def test_send_to_user_reaches_every_connection(client, notify_handler):
         assert tab1.receive_json() == {"type": "test.done", "data": {"delivered": 2}, "id": "n1"}
         assert tab2.receive_json() == {"type": "test.notified", "data": {"text": "hello"}}
 
-    assert not manager.is_online(user_id)
+    wait_until(lambda: not manager.is_online(user_id))
 
 
 def test_handler_errors_are_reported(client):
