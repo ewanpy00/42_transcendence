@@ -1,7 +1,7 @@
 
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { mockRegister } from '../api/mockAuth'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { useAuth } from '../features/auth'
 import { Input } from '../components/ui/Input'
 import { Button } from '../components/ui/Button'
 
@@ -11,7 +11,9 @@ function RegisterPage() {
 	const [password, setPassword] = useState('')
 	const [confirmPassword, setConfirmPassword] = useState('')
 	const [message, setMessage] = useState('')
+	const [submitting, setSubmitting] = useState(false)
 	const navigate = useNavigate()
+	const { session, register } = useAuth()
 
 	async function handleRegister(event: React.SubmitEvent<HTMLFormElement>) {
 	  event.preventDefault()
@@ -33,14 +35,21 @@ function RegisterPage() {
 	  }
 
 	  try {
-	    await mockRegister(username, email, password)
-	    navigate('/dashboard')
+	    setSubmitting(true)
+	    await register(username.trim(), email, password)
+	    navigate('/dashboard', { replace: true })
 	  } catch (error) {
 	    setMessage(
 	      error instanceof Error ? error.message : 'Registration failed.'
 	    )
+	  } finally {
+	    setSubmitting(false)
 	  }
 	}
+
+  if (session) {
+    return <Navigate to="/dashboard" replace />
+  }
 
   return (
     <section>
@@ -90,7 +99,9 @@ function RegisterPage() {
           required
         />
 
-        <Button type="submit">Create account</Button>
+        <Button type="submit" disabled={submitting}>
+          {submitting ? 'Creating account...' : 'Create account'}
+        </Button>
       </form>
 
       <p role="status">{message}</p>

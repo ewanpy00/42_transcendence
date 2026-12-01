@@ -39,7 +39,8 @@ POSTGRES_USER=transcendence
 FRONTEND_URL=https://localhost
 ```
 
-Generate an application signing key and paste the result into `SECRET_KEY` in `.env`:
+`SECRET_KEY` signs login tokens; the backend does not start without it.
+Generate a key and paste the result into `SECRET_KEY` in `.env`:
 
 ```bash
 openssl rand -hex 32

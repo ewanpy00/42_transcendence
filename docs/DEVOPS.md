@@ -9,7 +9,7 @@
   - [Builds and storage](#builds-and-storage)
   - [Commands](#commands)
 - [Environment and secrets](#environment-and-secrets)
-- [CI (OPS-03)](#ci-ops-03)
+- [CI](#ci)
 - [HTTPS and WebSocket](#https-and-websocket)
 
 ## Docker
@@ -108,11 +108,10 @@ API docs: **https://localhost/api/docs**.
 
 First-run commands: [README](../README.md#first-start).
 
-## CI (OPS-03)
+## CI
 
 CI means Continuous Integration: automated checks before merging changes.
-The workflow is implemented in `feature/ops-03-ci`; this branch does not yet
-include it. After integration, its file is `.github/workflows/ci.yml`.
+Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
 
 | Job | Runtime | Checks |
 | --- | --- | --- |
@@ -121,6 +120,7 @@ include it. After integration, its file is `.github/workflows/ci.yml`.
 
 - Runs when a PR into `develop` or `main` is opened, reopened or updated with new commits.
 - Jobs run independently on temporary GitHub-hosted Ubuntu runners.
+- Ruff settings are stored in `backend/ruff.toml`; frontend commands are defined in `frontend/package.json`.
 - Failed commands fail the job; results and logs appear in the PR and Actions tab.
 - To block merges, the repository owner must configure both jobs as required status checks for `develop` and `main`.
 - This workflow checks code; it does not deploy the application or start Docker Compose.
@@ -134,7 +134,7 @@ include it. After integration, its file is `.github/workflows/ci.yml`.
 - TLS files: `secrets/nginx/localhost.crt` and `localhost.key`, mounted read-only at `/etc/nginx/certs`.
 - `make setup` calls `scripts/first_start_setup.sh`. It creates missing `.env` and database password files and preserves existing ones. It generates a TLS pair if either file is missing or empty; a nonempty pair is preserved without checking expiry or validity.
 - The certificate is self-signed for `localhost` and `127.0.0.1`, valid for 365 days. Browser trust must be configured separately; never import or share the private key.
-- nginx WebSocket routing is configured; end-to-end WSS verification requires the backend `/ws` implementation.
+- nginx WebSocket routing and the backend `/ws` implementation are present; end-to-end WSS verification is pending.
 
 Verify HTTPS without changing system trust:
 
