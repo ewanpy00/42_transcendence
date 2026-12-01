@@ -134,7 +134,7 @@ Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
 - TLS files: `secrets/nginx/localhost.crt` and `localhost.key`, mounted read-only at `/etc/nginx/certs`.
 - `make setup` calls `scripts/first_start_setup.sh`. It creates missing `.env` and database password files and preserves existing ones. It generates a TLS pair if either file is missing or empty; a nonempty pair is preserved without checking expiry or validity.
 - The certificate is self-signed for `localhost` and `127.0.0.1`, valid for 365 days. Browser trust must be configured separately; never import or share the private key.
-- nginx WebSocket routing and the backend `/ws` implementation are present; end-to-end WSS verification is pending.
+- End-to-end HTTPS and WSS through nginx have been verified with the backend `/ws` implementation.
 
 Verify HTTPS without changing system trust:
 
