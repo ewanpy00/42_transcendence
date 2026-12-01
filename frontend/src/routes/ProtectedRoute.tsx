@@ -1,10 +1,10 @@
-
 import { Navigate, Outlet } from 'react-router-dom'
+import { useAuth } from '../features/auth'
 
 function ProtectedRoute() {
-  const isLoggedIn = false
+  const { session } = useAuth()
 
-  if (!isLoggedIn) {
+  if (!session) {
     return <Navigate to="/login" replace />
   }
 
