@@ -10,6 +10,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.api.v1 import api_router
 from app.api.v1.health import router as health_router
 from app.core.config import get_settings
+from app.services.profile import ProfileIncompleteError
 from app.ws.endpoint import router as ws_router
 
 logger = logging.getLogger("app")
@@ -52,6 +53,12 @@ async def http_exception_handler(_: Request, exc: StarletteHTTPException):
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(_: Request, exc: RequestValidationError):
     return _error(422, "validation_error", "Invalid request", jsonable_encoder(exc.errors()))
+
+
+@app.exception_handler(ProfileIncompleteError)
+async def profile_incomplete_handler(_: Request, exc: ProfileIncompleteError):
+    details = [{"loc": ["profile", name], "msg": "Required before matchmaking", "type": "missing"} for name in exc.missing]
+    return _error(403, exc.code, str(exc), details)
 
 
 @app.exception_handler(Exception)

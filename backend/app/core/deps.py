@@ -23,6 +23,7 @@ from app.services.oauth import (
     OAuthIdentityRepository,
     OAuthService,
 )
+from app.services.profile import ProfileService, ensure_ready_for_matchmaking
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -67,6 +68,12 @@ async def get_oauth_http_client() -> AsyncIterator[httpx.AsyncClient]:
         yield client
 
 
+def get_profile_service(
+    users: Annotated[UserRepository, Depends(get_user_repository)],
+) -> ProfileService:
+    return ProfileService(users)
+
+
 def _unauthorized(message: str) -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -92,3 +99,14 @@ async def get_current_user(
 
 
 CurrentUser = Annotated[UserRecord, Depends(get_current_user)]
+
+
+async def get_matchmaking_user(user: CurrentUser) -> UserRecord:
+    """Current user, refused with 403 `profile_incomplete` until role, birth date,
+    gender and language are set. WebSocket handlers call
+    `ensure_ready_for_matchmaking` directly."""
+    ensure_ready_for_matchmaking(user)
+    return user
+
+
+MatchmakingUser = Annotated[UserRecord, Depends(get_matchmaking_user)]
