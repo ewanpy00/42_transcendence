@@ -24,9 +24,27 @@ class Settings(BaseSettings):
     frontend_url: str = "https://localhost"
     cors_origins: list[str] = []
 
+    # OAuth 2.0 (BE-03, docs/OAUTH.md). A provider is offered only when both values are set.
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    github_client_id: str = ""
+    github_client_secret: str = ""
+    fortytwo_client_id: str = ""
+    fortytwo_client_secret: str = ""
+    # Public origin the browser reaches the API on (through nginx). Provider
+    # callback: <origin>/api/v1/auth/oauth/<provider>/callback. Empty = FRONTEND_URL.
+    oauth_redirect_base_url: str = ""
+    # Frontend page that receives ?ticket=... or ?error=... after an OAuth login.
+    oauth_frontend_callback_path: str = "/oauth/callback"
+    oauth_http_timeout_seconds: float = 10
+
     upload_dir: str = "/app/uploads"
     max_upload_mb: int = 10
     rate_limit_per_minute: int = 60
+
+    @property
+    def oauth_public_base_url(self) -> str:
+        return (self.oauth_redirect_base_url or self.frontend_url).rstrip("/")
 
     @property
     def allowed_origins(self) -> list[str]:
