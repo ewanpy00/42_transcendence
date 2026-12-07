@@ -1,9 +1,9 @@
 """Registration, login, token refresh and logout."""
 
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from itertools import count
-from typing import Protocol
+from typing import Any, Protocol
 
 from redis.asyncio import Redis
 
@@ -35,15 +35,25 @@ class UserRecord:
     id: int
     email: str
     username: str
-    hashed_password: str
+    # None for accounts created through OAuth: they cannot log in with a password.
+    hashed_password: str | None
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    # Profile (BE-04): empty until the user fills it in.
+    role: str | None = None
+    birth_date: date | None = None
+    gender: str | None = None
+    language: str | None = None
+    bio: str | None = None
+    # BE-13: translate incoming chat messages into `language`.
+    auto_translate: bool = False
 
 
 class UserRepository(Protocol):
     async def get_by_id(self, user_id: int) -> UserRecord | None: ...
     async def get_by_email(self, email: str) -> UserRecord | None: ...
     async def get_by_username(self, username: str) -> UserRecord | None: ...
-    async def create(self, email: str, username: str, hashed_password: str) -> UserRecord: ...
+    async def create(self, email: str, username: str, hashed_password: str | None) -> UserRecord: ...
+    async def update(self, user_id: int, changes: dict[str, Any]) -> UserRecord: ...
 
 
 class InMemoryUserRepository:
@@ -67,7 +77,7 @@ class InMemoryUserRepository:
         wanted = username.lower()
         return next((u for u in self._users.values() if u.username.lower() == wanted), None)
 
-    async def create(self, email: str, username: str, hashed_password: str) -> UserRecord:
+    async def create(self, email: str, username: str, hashed_password: str | None) -> UserRecord:
         user = UserRecord(
             id=next(self._ids),
             email=email,
@@ -75,6 +85,12 @@ class InMemoryUserRepository:
             hashed_password=hashed_password,
         )
         self._users[user.id] = user
+        return user
+
+    async def update(self, user_id: int, changes: dict[str, Any]) -> UserRecord:
+        user = self._users[user_id]
+        for name, value in changes.items():
+            setattr(user, name, value)
         return user
 
 
@@ -120,7 +136,7 @@ class AuthService:
         user = await self._users.get_by_email(email)
         if not verify_password(password, user.hashed_password if user else None):
             raise AuthError("Invalid email or password")
-        return await self._issue_tokens(user)
+        return await self.issue_tokens(user)
 
     async def refresh(self, refresh_token: str) -> TokenPair:
         payload = self._decode_refresh(refresh_token)
@@ -130,13 +146,13 @@ class AuthService:
         user = await self._users.get_by_id(int(payload.sub))
         if user is None:
             raise AuthError("User no longer exists")
-        return await self._issue_tokens(user)
+        return await self.issue_tokens(user)
 
     async def logout(self, refresh_token: str) -> None:
         payload = self._decode_refresh(refresh_token)
         await self._refresh_tokens.remove(payload.jti)
 
-    async def _issue_tokens(self, user: UserRecord) -> TokenPair:
+    async def issue_tokens(self, user: UserRecord) -> TokenPair:
         access_token, _ = create_token(str(user.id), "access")
         refresh_token, refresh = create_token(str(user.id), "refresh")
         await self._refresh_tokens.add(refresh.jti, refresh.sub, refresh.exp)

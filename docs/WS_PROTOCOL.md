@@ -70,7 +70,7 @@ Server → client:
 | `auth.ok` | `{ "user_id": number }` | Handshake succeeded. |
 | `ping` | `{}` | Heartbeat. |
 | `pong` | `{}` | Reply to the client's `ping`, carries its `id`. |
-| `error` | `{ "code": string, "message": string }` | The connection stays open. Carries the request `id` when there was one. |
+| `error` | `{ "code": string, "message": string, "details"?: any }` | The connection stays open. Carries the request `id` when there was one. `details` is there for some codes (see each feature). |
 
 ### Error codes
 
@@ -78,7 +78,7 @@ Server → client:
 |---|---|
 | `invalid_message` | Not JSON, not an object, missing `type`, or a binary frame. |
 | `unknown_event` | No handler for this `type`. |
-| `invalid_data` | The handler rejected `data` (validation failed). |
+| `invalid_data` | The handler rejected `data` (validation failed). `details`: list of `{loc, msg, type}`. |
 | `already_authenticated` | A second `auth` on the same socket. |
 | `internal_error` | The handler crashed; details are in the server log. |
 
@@ -88,13 +88,131 @@ Feature handlers may add their own codes (e.g. `queue_full`); they are listed in
 
 Each feature adds its section here in its own PR, so the backend and frontend agree on names and payloads before implementation.
 
-- Matchmaking (BE-06 / FE2-03): `matchmaking.*`
-- Chat sessions and messages (BE-07, BE-08 / FE2-04): `chat.*`
+- Matchmaking (BE-06 / FE2-03): `matchmaking.*`, see [Matchmaking](#matchmaking)
+- Chat sessions and messages (BE-07, BE-08 / FE2-04): `chat.*`, see [Chat](#chat)
 - Notifications (DB-05 / FE1-07): `notification.*`
+
+Every request below may carry an `id`; the direct reply (or `error`) carries it back. Events marked *push* arrive without an `id`.
+
+### Matchmaking
+
+The user must have a complete profile (`role`, `birth_date`, `gender`, `language`: see `GET /api/v1/users/me` → `missing_fields`).
+
+**Preferences** (all optional, defaults accept anyone):
+
+| Field | Values | Default |
+|---|---|---|
+| `role` | `teacher`, `student`, `random` (partner's role) | `random` |
+| `gender` | `male`, `female`, `other`, `any` | `any` |
+| `min_age`, `max_age` | 13-120, `min_age <= max_age`, both inclusive | 13, 120 |
+
+Two users are matched when **each** one's preferences accept the other's profile. The partner is the compatible user who has waited longest.
+
+Client → server:
+
+| `type` | `data` | Reply |
+|---|---|---|
+| `matchmaking.join` | `{ "preferences": Preferences }` | `matchmaking.status` with `state` `queued`, or `matched` if a partner was found at once (then `matchmaking.matched` arrives just before the reply). Joining again while queued updates the preferences and keeps the place in the queue. |
+| `matchmaking.cancel` | `{}` | `matchmaking.status` `idle` (also when not queued). |
+| `matchmaking.status` | `{}` | `matchmaking.status`. Ask after a reconnect. |
+
+Server → client:
+
+| `type` | `data` | Notes |
+|---|---|---|
+| `matchmaking.status` | `{ "state": "idle" \| "queued" \| "matched", "preferences": Preferences \| null, "joined_at": ISO-8601 \| null }` | Reply, and *push* to the user's other tabs when one tab joins or cancels. |
+| `matchmaking.matched` | `{ "partner": PublicProfile, "session": ChatSession }` | *push* to both users. They are out of the queue and in a connected chat. `PublicProfile` is the body of `GET /api/v1/users/{id}`, `ChatSession` see [Chat](#chat). |
+
+Errors: `profile_incomplete` (`details.missing` lists the fields), `already_in_chat` (leave the current chat first), `invalid_data` (`details` is a list of `{loc, msg, type}`, e.g. `loc: ["preferences", "min_age"]`).
+
+The user leaves the queue when their **last** tab disconnects: nobody could be told about a match.
+
+### Chat
+
+States of a user: **waiting** (in the matchmaking queue, no session yet) → **connected** (a session started by `matchmaking.matched`) → **disconnected** (the session ended). A user has at most one connected session and cannot join the queue while in it (`already_in_chat`). An ended session never comes back; the next chat is a new session.
+
+A session ends when either user:
+- sends `chat.leave` (reason `left`);
+- sends `chat.skip` (reason `skipped`): the skipper is put back in the queue with their last preferences and is never matched with the skipped partner in that search;
+- closes their **last** tab and does not come back within the grace period (30 s, `CHAT_RECONNECT_GRACE_SECONDS`): reason `connection_lost`.
+
+`ChatSession` (also returned by `GET /api/v1/chat/sessions/current`, `/sessions`, `/sessions/{id}`):
+
+```json
+{
+  "id": 7,
+  "status": "connected",
+  "partner": { "id": 2, "username": "bob", "role": "teacher", "age": 40, "gender": "male", "language": "en", "bio": null, "created_at": "..." },
+  "partner_online": true,
+  "started_at": "2026-12-07T10:00:00Z",
+  "ended_at": null,
+  "end_reason": null,
+  "ended_by": null
+}
+```
+
+`status`: `connected` or `disconnected`; `end_reason`: `left`, `skipped`, `connection_lost` or `null`; `ended_by`: the user who left, skipped or lost the connection.
+
+Client → server:
+
+| `type` | `data` | Reply |
+|---|---|---|
+| `chat.current` | `{}` | `chat.session` `{ "session": ChatSession \| null }` |
+| `chat.leave` | `{}` | `chat.ended` |
+| `chat.skip` | `{}` | `chat.ended` arrives first, then the reply `matchmaking.status` (`queued`, or `matched` followed by a new chat) |
+
+Server → client:
+
+| `type` | `data` | Notes |
+|---|---|---|
+| `chat.session` | `{ "session": ChatSession \| null }` | Reply to `chat.current`; also *pushed* to a tab right after `auth.ok` when the user is in a chat (reload, reconnect). |
+| `chat.ended` | `{ "session_id", "reason", "ended_by" }` | *push* to both users (all tabs). Compare `ended_by` with your id to tell "you left" from "partner left". |
+| `chat.partner_away` | `{ "session_id", "grace_seconds" }` | *push*: the partner lost every tab; the chat ends in `grace_seconds` unless they come back. |
+| `chat.partner_back` | `{ "session_id" }` | *push*: the partner reconnected in time. |
+
+Errors: `not_in_chat` (`chat.leave` / `chat.skip` without a connected session).
+
+#### Messages
+
+Text only, 1-2000 characters after trimming. Sent over the socket, read back over HTTP.
+
+| `type` | Direction | `data` | Notes |
+|---|---|---|---|
+| `chat.send` | client → server | `{ "text": string }` | Reply: `chat.message` with the stored message (use the `id` envelope field to match it to the bubble you showed). |
+| `chat.message` | server → client | `ChatMessage` | *push* to the partner and to the sender's other tabs. |
+| `chat.typing` | client → server | `{}` | No reply. Send at most every few seconds while the user types. |
+| `chat.typing` | server → client | `{ "session_id" }` | *push* to the partner. Hide the indicator after ~5 s without a new one. |
+
+```json
+ChatMessage: { "id": 42, "session_id": 7, "sender_id": 1, "text": "Hola", "sent_at": "2026-12-07T10:01:00Z" }
+```
+
+`sender_id` equal to your id → your bubble. Errors: `not_in_chat`, `invalid_data` (empty or too long text).
+
+**History** — `GET /api/v1/chat/sessions/{id}/messages` (also for ended sessions), oldest first, `{ "items": ChatMessage[], "has_more": bool }`:
+- no cursor: the latest `limit` (default 50, max 100);
+- `?before=<id>`: older messages, for scrolling up (`has_more` = there are even older ones);
+- `?after=<id>`: newer messages, to catch up after a reconnect (messages sent while you were away are stored and are not pushed again).
+
+#### Translation
+
+Optional (BE-13): on only when the server has a provider (`GET /api/v1/chat/translation` → `{ "available": bool }`; hide the toggle and the action when `false`). Messages are translated into the reader's profile `language`.
+
+- **Auto:** with `auto_translate: true` in the profile (`PATCH /api/v1/users/me`), each incoming message arrives as usual and is followed by `chat.translation` when ready. Messages already in the reader's language get none.
+- **On demand:** `chat.translate` `{ "message_id": number }` for any message of your chats → reply `chat.translation`.
+- **History:** each message from the partner carries `translation` (into your language) once it was translated, else `null`.
+
+```json
+chat.translation: { "message_id": 42, "session_id": 7, "language": "en", "text": "Hello", "source_language": "es" }
+```
+
+Errors: `translation_unavailable` (no provider), `translation_failed` (provider down or language not supported), `message_not_found`. A failed translation never delays or drops the original message.
 
 ## Backend notes
 
-- Handlers register in `app/ws/events.py`: `@registry.on("chat.message") async def handler(conn, data, message_id)`. `auth`, `ping` and `pong` are reserved.
+- Handlers register in `app/ws/events.py`: `@registry.on("chat.message") async def handler(conn, data, message_id)`. `auth`, `ping` and `pong` are reserved. The module must be imported in `app/main.py` to register.
+- `conn.services` is the process-wide `Realtime` (`app/services/realtime.py`): users, matchmaking, chat. Raise `WsError(code, message, details)` to answer with an `error`.
+- `@registry.on_connect` / `@registry.on_disconnect` hooks run after `auth.ok` and after a socket is gone; `manager.is_online(user_id)` tells whether other tabs remain.
 - `app.ws.manager.manager.send_to_user(user_id, type, data)` pushes an event to every open tab of a user.
 - Connections are tracked per process. Uvicorn runs one worker today; running several needs fan-out over Redis pub/sub inside `send_to_user`.
 - Timings are configurable: `WS_AUTH_TIMEOUT_SECONDS`, `WS_HEARTBEAT_INTERVAL_SECONDS`, `WS_HEARTBEAT_TIMEOUT_SECONDS`.
