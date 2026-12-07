@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -15,6 +16,12 @@ class Settings(BaseSettings):
     refresh_token_expire_days: int = 7
 
     redis_url: str = "redis://localhost:6379/0"
+
+    postgres_host: str = "localhost"
+    postgres_port: int = 5432
+    postgres_db: str = ""
+    postgres_user: str = ""
+    postgres_password_file: str = ""
 
     # WebSocket: see docs/WS_PROTOCOL.md
     ws_auth_timeout_seconds: float = 5
@@ -61,6 +68,14 @@ class Settings(BaseSettings):
     @property
     def allowed_origins(self) -> list[str]:
         return list({self.frontend_url, *self.cors_origins})
+
+    @property
+    def database_url(self) -> str:
+        password = Path(self.postgres_password_file).read_text().strip()
+        return (
+            f"postgresql+psycopg://{self.postgres_user}:{password}"
+            f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
+        )
 
 
 @lru_cache
