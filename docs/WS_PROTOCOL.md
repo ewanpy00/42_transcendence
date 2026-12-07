@@ -89,7 +89,7 @@ Feature handlers may add their own codes (e.g. `queue_full`); they are listed in
 Each feature adds its section here in its own PR, so the backend and frontend agree on names and payloads before implementation.
 
 - Matchmaking (BE-06 / FE2-03): `matchmaking.*`, see [Matchmaking](#matchmaking)
-- Chat sessions and messages (BE-07, BE-08 / FE2-04): `chat.*`
+- Chat sessions and messages (BE-07, BE-08 / FE2-04): `chat.*`, see [Chat](#chat)
 - Notifications (DB-05 / FE1-07): `notification.*`
 
 Every request below may carry an `id`; the direct reply (or `error`) carries it back. Events marked *push* arrive without an `id`.
@@ -121,11 +121,56 @@ Server → client:
 | `type` | `data` | Notes |
 |---|---|---|
 | `matchmaking.status` | `{ "state": "idle" \| "queued" \| "matched", "preferences": Preferences \| null, "joined_at": ISO-8601 \| null }` | Reply, and *push* to the user's other tabs when one tab joins or cancels. |
-| `matchmaking.matched` | `{ "partner": PublicProfile }` | *push* to both users. They are out of the queue. `PublicProfile` is the body of `GET /api/v1/users/{id}`. |
+| `matchmaking.matched` | `{ "partner": PublicProfile, "session": ChatSession }` | *push* to both users. They are out of the queue and in a connected chat. `PublicProfile` is the body of `GET /api/v1/users/{id}`, `ChatSession` see [Chat](#chat). |
 
 Errors: `profile_incomplete` (`details.missing` lists the fields), `already_in_chat` (leave the current chat first), `invalid_data` (`details` is a list of `{loc, msg, type}`, e.g. `loc: ["preferences", "min_age"]`).
 
 The user leaves the queue when their **last** tab disconnects: nobody could be told about a match.
+
+### Chat
+
+States of a user: **waiting** (in the matchmaking queue, no session yet) → **connected** (a session started by `matchmaking.matched`) → **disconnected** (the session ended). A user has at most one connected session and cannot join the queue while in it (`already_in_chat`). An ended session never comes back; the next chat is a new session.
+
+A session ends when either user:
+- sends `chat.leave` (reason `left`);
+- sends `chat.skip` (reason `skipped`): the skipper is put back in the queue with their last preferences and is never matched with the skipped partner in that search;
+- closes their **last** tab and does not come back within the grace period (30 s, `CHAT_RECONNECT_GRACE_SECONDS`): reason `connection_lost`.
+
+`ChatSession` (also returned by `GET /api/v1/chat/sessions/current`, `/sessions`, `/sessions/{id}`):
+
+```json
+{
+  "id": 7,
+  "status": "connected",
+  "partner": { "id": 2, "username": "bob", "role": "teacher", "age": 40, "gender": "male", "language": "en", "bio": null, "created_at": "..." },
+  "partner_online": true,
+  "started_at": "2026-12-07T10:00:00Z",
+  "ended_at": null,
+  "end_reason": null,
+  "ended_by": null
+}
+```
+
+`status`: `connected` or `disconnected`; `end_reason`: `left`, `skipped`, `connection_lost` or `null`; `ended_by`: the user who left, skipped or lost the connection.
+
+Client → server:
+
+| `type` | `data` | Reply |
+|---|---|---|
+| `chat.current` | `{}` | `chat.session` `{ "session": ChatSession \| null }` |
+| `chat.leave` | `{}` | `chat.ended` |
+| `chat.skip` | `{}` | `chat.ended` arrives first, then the reply `matchmaking.status` (`queued`, or `matched` followed by a new chat) |
+
+Server → client:
+
+| `type` | `data` | Notes |
+|---|---|---|
+| `chat.session` | `{ "session": ChatSession \| null }` | Reply to `chat.current`; also *pushed* to a tab right after `auth.ok` when the user is in a chat (reload, reconnect). |
+| `chat.ended` | `{ "session_id", "reason", "ended_by" }` | *push* to both users (all tabs). Compare `ended_by` with your id to tell "you left" from "partner left". |
+| `chat.partner_away` | `{ "session_id", "grace_seconds" }` | *push*: the partner lost every tab; the chat ends in `grace_seconds` unless they come back. |
+| `chat.partner_back` | `{ "session_id" }` | *push*: the partner reconnected in time. |
+
+Errors: `not_in_chat` (`chat.leave` / `chat.skip` without a connected session).
 
 ## Backend notes
 

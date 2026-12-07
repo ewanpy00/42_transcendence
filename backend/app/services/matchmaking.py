@@ -81,6 +81,8 @@ def compatible(a: QueueEntry, b: QueueEntry) -> bool:
 
 class MatchmakingQueue:
     KEY = "matchmaking:queue"
+    # user id -> last preferences used, to re-queue after a skip
+    PREFERENCES_KEY = "matchmaking:preferences"
 
     def __init__(self, redis: Redis):
         self._redis = redis
@@ -94,6 +96,13 @@ class MatchmakingQueue:
 
     async def remove(self, user_id: int) -> bool:
         return bool(await self._redis.hdel(self.KEY, str(user_id)))
+
+    async def save_preferences(self, user_id: int, preferences: MatchPreferences) -> None:
+        await self._redis.hset(self.PREFERENCES_KEY, str(user_id), preferences.model_dump_json())
+
+    async def last_preferences(self, user_id: int) -> MatchPreferences | None:
+        raw = await self._redis.hget(self.PREFERENCES_KEY, str(user_id))
+        return MatchPreferences.model_validate_json(raw) if raw else None
 
     async def all(self) -> list[QueueEntry]:
         """Oldest first."""
@@ -134,6 +143,7 @@ class MatchmakingService:
         if not await self._can_join(user.id):
             raise AlreadyInChatError("Leave the current chat before looking for a new partner")
         async with self._lock:
+            await self._queue.save_preferences(user.id, preferences)
             entry = QueueEntry.for_user(user, preferences, avoid)
             previous = await self._queue.get(user.id)
             if previous is not None:
@@ -160,6 +170,9 @@ class MatchmakingService:
     async def cancel(self, user_id: int) -> bool:
         async with self._lock:
             return await self._queue.remove(user_id)
+
+    async def last_preferences(self, user_id: int) -> MatchPreferences:
+        return await self._queue.last_preferences(user_id) or MatchPreferences()
 
     async def status(self, user_id: int) -> QueueStatus:
         entry = await self._queue.get(user_id)
