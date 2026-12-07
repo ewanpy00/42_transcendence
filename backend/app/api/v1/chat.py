@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.core.deps import CurrentUser, get_realtime
-from app.schemas.chat import ChatSession, MessagePage
+from app.schemas.chat import ChatSession, MessagePage, TranslationStatus
 from app.services.chat import ChatSessionService
 from app.services.messages import MessageService
 from app.services.realtime import Realtime
@@ -69,4 +69,10 @@ async def list_messages(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Use either `before` or `after`, not both")
     if await chat.get_for(session_id, user.id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Chat session not found")
-    return await messages.history(session_id, before=before, after=after, limit=limit)
+    return await messages.history(session_id, user.id, before=before, after=after, limit=limit)
+
+
+@router.get("/translation", response_model=TranslationStatus)
+async def translation_status(messages: Messages):
+    """Whether to offer the auto-translate toggle and the "translate" action."""
+    return TranslationStatus(available=messages.translation.available)

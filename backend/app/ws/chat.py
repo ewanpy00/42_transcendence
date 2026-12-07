@@ -2,9 +2,11 @@
 
 from typing import Any
 
-from app.schemas.chat import SendMessage
+from app.schemas.chat import SendMessage, TranslateRequest
 from app.services.chat import NotInChatError
+from app.services.messages import MessageNotFoundError
 from app.services.realtime import Realtime
+from app.services.translation import TranslationError
 from app.ws.events import WsError, registry
 from app.ws.manager import Connection
 
@@ -64,6 +66,22 @@ async def typing(conn: Connection, data: dict[str, Any], message_id: str | None)
         await rt.messages.typing(conn.user_id)
     except NotInChatError as exc:
         raise WsError(exc.code, str(exc)) from None
+
+
+@registry.on("chat.translate")
+async def translate(conn: Connection, data: dict[str, Any], message_id: str | None) -> None:
+    """Translate one message into the user's profile language (also when auto-translate is off)."""
+    request = TranslateRequest.model_validate(data)
+    rt: Realtime = conn.services
+    if not rt.messages.translation.available:
+        raise WsError("translation_unavailable", "Translation is not configured on this server")
+    try:
+        event = await rt.messages.translate(conn.user_id, request.message_id)
+    except MessageNotFoundError as exc:
+        raise WsError(exc.code, str(exc)) from None
+    except TranslationError as exc:
+        raise WsError("translation_failed", str(exc)) from None
+    await conn.send("chat.translation", event, reply_to=message_id)
 
 
 @registry.on_connect

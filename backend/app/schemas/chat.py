@@ -33,12 +33,31 @@ class SendMessage(BaseModel):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MESSAGE_MAX_LENGTH)]
 
 
+class MessageTranslation(BaseModel):
+    language: str = Field(description="Target language (the reader's profile language)")
+    text: str
+    source_language: str | None = Field(description="Detected by the provider; equal to `language` when no translation was needed")
+
+
 class ChatMessage(BaseModel):
     id: int
     session_id: int
     sender_id: int
     text: str
     sent_at: datetime
+    translation: MessageTranslation | None = Field(
+        None, description="In history: the stored translation into your language, if any"
+    )
+
+
+class TranslateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message_id: int
+
+
+class TranslationStatus(BaseModel):
+    available: bool = Field(description="A translation provider is configured on the server")
 
 
 class MessagePage(BaseModel):

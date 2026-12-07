@@ -24,6 +24,15 @@ class Settings(BaseSettings):
     # Chat (BE-07): how long a partner who lost every tab may take to come back.
     chat_reconnect_grace_seconds: float = 30
 
+    # Translation (BE-13, app/services/translation.py). Empty provider = off.
+    translation_provider: str = ""  # libretranslate | deepl
+    libretranslate_url: str = ""
+    libretranslate_api_key: str = ""
+    deepl_api_key: str = ""
+    deepl_api_url: str = "https://api-free.deepl.com"
+    translation_timeout_seconds: float = 10
+    translation_cache_ttl_seconds: int = 30 * 24 * 3600
+
     frontend_url: str = "https://localhost"
     cors_origins: list[str] = []
 
