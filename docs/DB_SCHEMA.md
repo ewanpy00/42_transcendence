@@ -32,14 +32,14 @@ erDiagram
 |-----------------|-----------|----------------------------|------------------------------------|
 | id              | integer   | PK                         |                                    |
 | email           | text      | NN, UQ                     | stored lowercase                   |
-| username        | text      | NN, UQ (case-insensitive)  | 3-32 chars                         |
+| username        | text      | NN, UQ                     | 3-32 chars                         |
 | hashed_password | text      | NN                         |                                    |
 | is_admin        | boolean   | NN, DEFAULT false          |                                    |
 | role            | text      |                            | `teacher` or `student`             |
 | birth_date      | date      |                            |                                    |
 | gender          | text      |                            |                                    |
 | bio             | text      |                            |                                    |
-| avatar_file_id  | integer   | FK -> files.id             | empty = default avatar             |
+| avatar_path     | text      |                            | empty = default avatar             |
 | created_at      | timestamp | NN, DEFAULT now            |                                    |
 
 Profile fields are empty until the user fills in their profile.
