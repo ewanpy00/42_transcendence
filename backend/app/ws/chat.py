@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from app.schemas.chat import SendMessage
 from app.services.chat import NotInChatError
 from app.services.realtime import Realtime
 from app.ws.events import WsError, registry
@@ -43,6 +44,26 @@ async def skip(conn: Connection, data: dict[str, Any], message_id: str | None) -
     payload = status.model_dump(mode="json")
     await conn.send("matchmaking.status", payload, reply_to=message_id)
     await rt.connections.send_to_user(conn.user_id, "matchmaking.status", payload, exclude=conn)
+
+
+@registry.on("chat.send")
+async def send_message(conn: Connection, data: dict[str, Any], message_id: str | None) -> None:
+    request = SendMessage.model_validate(data)
+    rt: Realtime = conn.services
+    try:
+        message = await rt.messages.send(conn.user_id, request.text, exclude=conn)
+    except NotInChatError as exc:
+        raise WsError(exc.code, str(exc)) from None
+    await conn.send("chat.message", message.model_dump(mode="json"), reply_to=message_id)
+
+
+@registry.on("chat.typing")
+async def typing(conn: Connection, data: dict[str, Any], message_id: str | None) -> None:
+    rt: Realtime = conn.services
+    try:
+        await rt.messages.typing(conn.user_id)
+    except NotInChatError as exc:
+        raise WsError(exc.code, str(exc)) from None
 
 
 @registry.on_connect
