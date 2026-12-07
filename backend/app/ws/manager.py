@@ -15,9 +15,11 @@ class Connection:
     """One authenticated socket. Sends are serialized so the heartbeat task
     and event handlers never interleave frames."""
 
-    def __init__(self, websocket: WebSocket, user_id: int):
+    def __init__(self, websocket: WebSocket, user_id: int, services: Any = None):
         self.websocket = websocket
         self.user_id = user_id
+        # Feature services for event handlers (`app.services.realtime.Realtime`).
+        self.services = services
         self._send_lock = asyncio.Lock()
 
     async def send(self, event_type: str, data: dict[str, Any] | None = None, *, reply_to: str | None = None) -> None:
@@ -28,8 +30,13 @@ class Connection:
             if self.websocket.application_state == WebSocketState.CONNECTED:
                 await self.websocket.send_json(message)
 
-    async def send_error(self, code: str, message: str, *, reply_to: str | None = None) -> None:
-        await self.send("error", {"code": code, "message": message}, reply_to=reply_to)
+    async def send_error(
+        self, code: str, message: str, *, reply_to: str | None = None, details: Any = None
+    ) -> None:
+        data: dict[str, Any] = {"code": code, "message": message}
+        if details is not None:
+            data["details"] = details
+        await self.send("error", data, reply_to=reply_to)
 
     async def close(self, code: int, reason: str = "") -> None:
         async with self._send_lock:
@@ -64,10 +71,20 @@ class ConnectionManager:
     def online_user_ids(self) -> set[int]:
         return set(self._connections)
 
-    async def send_to_user(self, user_id: int, event_type: str, data: dict[str, Any] | None = None) -> int:
-        """Send an event to every connection of the user. Returns how many got it."""
+    async def send_to_user(
+        self,
+        user_id: int,
+        event_type: str,
+        data: dict[str, Any] | None = None,
+        *,
+        exclude: Connection | None = None,
+    ) -> int:
+        """Send an event to every connection of the user (except `exclude`, which
+        usually got a direct reply). Returns how many got it."""
         delivered = 0
         for connection in list(self._connections.get(user_id, ())):
+            if connection is exclude:
+                continue
             try:
                 await connection.send(event_type, data)
                 delivered += 1
