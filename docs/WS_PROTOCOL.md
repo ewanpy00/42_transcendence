@@ -70,7 +70,7 @@ Server → client:
 | `auth.ok` | `{ "user_id": number }` | Handshake succeeded. |
 | `ping` | `{}` | Heartbeat. |
 | `pong` | `{}` | Reply to the client's `ping`, carries its `id`. |
-| `error` | `{ "code": string, "message": string }` | The connection stays open. Carries the request `id` when there was one. |
+| `error` | `{ "code": string, "message": string, "details"?: any }` | The connection stays open. Carries the request `id` when there was one. `details` is there for some codes (see each feature). |
 
 ### Error codes
 
@@ -78,7 +78,7 @@ Server → client:
 |---|---|
 | `invalid_message` | Not JSON, not an object, missing `type`, or a binary frame. |
 | `unknown_event` | No handler for this `type`. |
-| `invalid_data` | The handler rejected `data` (validation failed). |
+| `invalid_data` | The handler rejected `data` (validation failed). `details`: list of `{loc, msg, type}`. |
 | `already_authenticated` | A second `auth` on the same socket. |
 | `internal_error` | The handler crashed; details are in the server log. |
 
@@ -88,13 +88,50 @@ Feature handlers may add their own codes (e.g. `queue_full`); they are listed in
 
 Each feature adds its section here in its own PR, so the backend and frontend agree on names and payloads before implementation.
 
-- Matchmaking (BE-06 / FE2-03): `matchmaking.*`
+- Matchmaking (BE-06 / FE2-03): `matchmaking.*`, see [Matchmaking](#matchmaking)
 - Chat sessions and messages (BE-07, BE-08 / FE2-04): `chat.*`
 - Notifications (DB-05 / FE1-07): `notification.*`
 
+Every request below may carry an `id`; the direct reply (or `error`) carries it back. Events marked *push* arrive without an `id`.
+
+### Matchmaking
+
+The user must have a complete profile (`role`, `birth_date`, `gender`, `language`: see `GET /api/v1/users/me` → `missing_fields`).
+
+**Preferences** (all optional, defaults accept anyone):
+
+| Field | Values | Default |
+|---|---|---|
+| `role` | `teacher`, `student`, `random` (partner's role) | `random` |
+| `gender` | `male`, `female`, `other`, `any` | `any` |
+| `min_age`, `max_age` | 13-120, `min_age <= max_age`, both inclusive | 13, 120 |
+
+Two users are matched when **each** one's preferences accept the other's profile. The partner is the compatible user who has waited longest.
+
+Client → server:
+
+| `type` | `data` | Reply |
+|---|---|---|
+| `matchmaking.join` | `{ "preferences": Preferences }` | `matchmaking.status` with `state` `queued`, or `matched` if a partner was found at once (then `matchmaking.matched` arrives just before the reply). Joining again while queued updates the preferences and keeps the place in the queue. |
+| `matchmaking.cancel` | `{}` | `matchmaking.status` `idle` (also when not queued). |
+| `matchmaking.status` | `{}` | `matchmaking.status`. Ask after a reconnect. |
+
+Server → client:
+
+| `type` | `data` | Notes |
+|---|---|---|
+| `matchmaking.status` | `{ "state": "idle" \| "queued" \| "matched", "preferences": Preferences \| null, "joined_at": ISO-8601 \| null }` | Reply, and *push* to the user's other tabs when one tab joins or cancels. |
+| `matchmaking.matched` | `{ "partner": PublicProfile }` | *push* to both users. They are out of the queue. `PublicProfile` is the body of `GET /api/v1/users/{id}`. |
+
+Errors: `profile_incomplete` (`details.missing` lists the fields), `already_in_chat` (leave the current chat first), `invalid_data` (`details` is a list of `{loc, msg, type}`, e.g. `loc: ["preferences", "min_age"]`).
+
+The user leaves the queue when their **last** tab disconnects: nobody could be told about a match.
+
 ## Backend notes
 
-- Handlers register in `app/ws/events.py`: `@registry.on("chat.message") async def handler(conn, data, message_id)`. `auth`, `ping` and `pong` are reserved.
+- Handlers register in `app/ws/events.py`: `@registry.on("chat.message") async def handler(conn, data, message_id)`. `auth`, `ping` and `pong` are reserved. The module must be imported in `app/main.py` to register.
+- `conn.services` is the process-wide `Realtime` (`app/services/realtime.py`): users, matchmaking, chat. Raise `WsError(code, message, details)` to answer with an `error`.
+- `@registry.on_connect` / `@registry.on_disconnect` hooks run after `auth.ok` and after a socket is gone; `manager.is_online(user_id)` tells whether other tabs remain.
 - `app.ws.manager.manager.send_to_user(user_id, type, data)` pushes an event to every open tab of a user.
 - Connections are tracked per process. Uvicorn runs one worker today; running several needs fan-out over Redis pub/sub inside `send_to_user`.
 - Timings are configurable: `WS_AUTH_TIMEOUT_SECONDS`, `WS_HEARTBEAT_INTERVAL_SECONDS`, `WS_HEARTBEAT_TIMEOUT_SECONDS`.
