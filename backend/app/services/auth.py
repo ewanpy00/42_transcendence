@@ -1,9 +1,9 @@
 """Registration, login, token refresh and logout."""
 
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from itertools import count
-from typing import Protocol
+from typing import Any, Protocol
 
 from redis.asyncio import Redis
 
@@ -38,6 +38,12 @@ class UserRecord:
     # None for accounts created through OAuth: they cannot log in with a password.
     hashed_password: str | None
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    # Profile (BE-04): empty until the user fills it in.
+    role: str | None = None
+    birth_date: date | None = None
+    gender: str | None = None
+    language: str | None = None
+    bio: str | None = None
 
 
 class UserRepository(Protocol):
@@ -45,6 +51,7 @@ class UserRepository(Protocol):
     async def get_by_email(self, email: str) -> UserRecord | None: ...
     async def get_by_username(self, username: str) -> UserRecord | None: ...
     async def create(self, email: str, username: str, hashed_password: str | None) -> UserRecord: ...
+    async def update(self, user_id: int, changes: dict[str, Any]) -> UserRecord: ...
 
 
 class InMemoryUserRepository:
@@ -76,6 +83,12 @@ class InMemoryUserRepository:
             hashed_password=hashed_password,
         )
         self._users[user.id] = user
+        return user
+
+    async def update(self, user_id: int, changes: dict[str, Any]) -> UserRecord:
+        user = self._users[user_id]
+        for name, value in changes.items():
+            setattr(user, name, value)
         return user
 
 
