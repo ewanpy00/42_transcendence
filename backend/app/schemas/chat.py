@@ -1,7 +1,7 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.schemas.user import PublicProfile
 
@@ -22,3 +22,25 @@ class ChatSession(BaseModel):
         description="`left`, `skipped` or `connection_lost` (the grace period ran out)"
     )
     ended_by: int | None = Field(description="User id of whoever left, skipped or lost the connection")
+
+
+MESSAGE_MAX_LENGTH = 2000
+
+
+class SendMessage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MESSAGE_MAX_LENGTH)]
+
+
+class ChatMessage(BaseModel):
+    id: int
+    session_id: int
+    sender_id: int
+    text: str
+    sent_at: datetime
+
+
+class MessagePage(BaseModel):
+    items: list[ChatMessage] = Field(description="Oldest first")
+    has_more: bool = Field(description="More messages exist in the direction asked (older for `before`, newer for `after`)")

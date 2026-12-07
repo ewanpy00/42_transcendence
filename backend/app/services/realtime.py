@@ -16,6 +16,11 @@ from app.services.chat import (
     InMemoryChatSessionRepository,
 )
 from app.services.matchmaking import MatchmakingQueue, MatchmakingService, QueueEntry
+from app.services.messages import (
+    InMemoryMessageRepository,
+    MessageRepository,
+    MessageService,
+)
 from app.ws.manager import ConnectionManager, manager
 
 
@@ -25,6 +30,7 @@ class Realtime:
     connections: ConnectionManager
     matchmaking: MatchmakingService
     chat: ChatSessionService
+    messages: MessageService
 
 
 def build_realtime(
@@ -32,6 +38,7 @@ def build_realtime(
     redis: Redis,
     connections: ConnectionManager = manager,
     sessions: ChatSessionRepository | None = None,
+    messages: MessageRepository | None = None,
 ) -> Realtime:
     chat = ChatSessionService(
         sessions or InMemoryChatSessionRepository(),
@@ -57,4 +64,10 @@ def build_realtime(
     matchmaking = MatchmakingService(
         MatchmakingQueue(redis), start_chat, connections.is_online, can_join=chat.is_free
     )
-    return Realtime(users=users, connections=connections, matchmaking=matchmaking, chat=chat)
+    return Realtime(
+        users=users,
+        connections=connections,
+        matchmaking=matchmaking,
+        chat=chat,
+        messages=MessageService(messages or InMemoryMessageRepository(), chat, connections),
+    )

@@ -172,6 +172,28 @@ Server → client:
 
 Errors: `not_in_chat` (`chat.leave` / `chat.skip` without a connected session).
 
+#### Messages
+
+Text only, 1-2000 characters after trimming. Sent over the socket, read back over HTTP.
+
+| `type` | Direction | `data` | Notes |
+|---|---|---|---|
+| `chat.send` | client → server | `{ "text": string }` | Reply: `chat.message` with the stored message (use the `id` envelope field to match it to the bubble you showed). |
+| `chat.message` | server → client | `ChatMessage` | *push* to the partner and to the sender's other tabs. |
+| `chat.typing` | client → server | `{}` | No reply. Send at most every few seconds while the user types. |
+| `chat.typing` | server → client | `{ "session_id" }` | *push* to the partner. Hide the indicator after ~5 s without a new one. |
+
+```json
+ChatMessage: { "id": 42, "session_id": 7, "sender_id": 1, "text": "Hola", "sent_at": "2026-12-07T10:01:00Z" }
+```
+
+`sender_id` equal to your id → your bubble. Errors: `not_in_chat`, `invalid_data` (empty or too long text).
+
+**History** — `GET /api/v1/chat/sessions/{id}/messages` (also for ended sessions), oldest first, `{ "items": ChatMessage[], "has_more": bool }`:
+- no cursor: the latest `limit` (default 50, max 100);
+- `?before=<id>`: older messages, for scrolling up (`has_more` = there are even older ones);
+- `?after=<id>`: newer messages, to catch up after a reconnect (messages sent while you were away are stored and are not pushed again).
+
 ## Backend notes
 
 - Handlers register in `app/ws/events.py`: `@registry.on("chat.message") async def handler(conn, data, message_id)`. `auth`, `ping` and `pong` are reserved. The module must be imported in `app/main.py` to register.
