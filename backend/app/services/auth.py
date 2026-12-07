@@ -44,6 +44,8 @@ class UserRecord:
     gender: str | None = None
     language: str | None = None
     bio: str | None = None
+    # BE-13: translate incoming chat messages into `language`.
+    auto_translate: bool = False
 
 
 class UserRepository(Protocol):

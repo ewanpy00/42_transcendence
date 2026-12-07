@@ -25,6 +25,7 @@ from app.services.oauth import (
 )
 from app.services.profile import ProfileService, ensure_ready_for_matchmaking
 from app.services.realtime import Realtime, build_realtime
+from app.services.translation import translator_from_settings
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -72,7 +73,9 @@ async def get_oauth_http_client() -> AsyncIterator[httpx.AsyncClient]:
 @lru_cache
 def get_realtime() -> Realtime:
     """Matchmaking and chat state shared by the WebSocket and HTTP routes."""
-    return build_realtime(get_user_repository(), get_redis())
+    settings = get_settings()
+    http = httpx.AsyncClient(timeout=settings.translation_timeout_seconds)
+    return build_realtime(get_user_repository(), get_redis(), translator=translator_from_settings(settings, http))
 
 
 def get_profile_service(

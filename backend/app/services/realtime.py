@@ -21,6 +21,7 @@ from app.services.messages import (
     MessageRepository,
     MessageService,
 )
+from app.services.translation import TranslationService, Translator
 from app.ws.manager import ConnectionManager, manager
 
 
@@ -39,6 +40,7 @@ def build_realtime(
     connections: ConnectionManager = manager,
     sessions: ChatSessionRepository | None = None,
     messages: MessageRepository | None = None,
+    translator: Translator | None = None,
 ) -> Realtime:
     chat = ChatSessionService(
         sessions or InMemoryChatSessionRepository(),
@@ -69,5 +71,11 @@ def build_realtime(
         connections=connections,
         matchmaking=matchmaking,
         chat=chat,
-        messages=MessageService(messages or InMemoryMessageRepository(), chat, connections),
+        messages=MessageService(
+            messages or InMemoryMessageRepository(),
+            chat,
+            connections,
+            users,
+            TranslationService(translator, redis, get_settings().translation_cache_ttl_seconds),
+        ),
     )

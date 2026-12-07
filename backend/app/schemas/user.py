@@ -79,6 +79,7 @@ class ProfileUpdate(BaseModel):
     gender: Gender = None
     language: LanguageCode = Field(None, description="ISO 639-1 code, see GET /api/v1/languages")
     bio: Bio | None = None
+    auto_translate: bool = Field(None, description="Translate incoming chat messages into `language`")
 
 
 class PublicProfile(BaseModel):
@@ -101,6 +102,7 @@ class PublicProfile(BaseModel):
 class MyProfile(PublicProfile):
     email: str
     birth_date: date | None
+    auto_translate: bool
     profile_complete: bool = Field(description="Everything matchmaking needs is filled in")
     missing_fields: list[str] = Field(description="Fields to fill in before matchmaking")
 
@@ -111,6 +113,7 @@ class MyProfile(PublicProfile):
             **_public_fields(user),
             email=user.email,
             birth_date=user.birth_date,
+            auto_translate=user.auto_translate,
             profile_complete=not missing,
             missing_fields=missing,
         )

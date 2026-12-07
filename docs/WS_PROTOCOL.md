@@ -194,6 +194,20 @@ ChatMessage: { "id": 42, "session_id": 7, "sender_id": 1, "text": "Hola", "sent_
 - `?before=<id>`: older messages, for scrolling up (`has_more` = there are even older ones);
 - `?after=<id>`: newer messages, to catch up after a reconnect (messages sent while you were away are stored and are not pushed again).
 
+#### Translation
+
+Optional (BE-13): on only when the server has a provider (`GET /api/v1/chat/translation` → `{ "available": bool }`; hide the toggle and the action when `false`). Messages are translated into the reader's profile `language`.
+
+- **Auto:** with `auto_translate: true` in the profile (`PATCH /api/v1/users/me`), each incoming message arrives as usual and is followed by `chat.translation` when ready. Messages already in the reader's language get none.
+- **On demand:** `chat.translate` `{ "message_id": number }` for any message of your chats → reply `chat.translation`.
+- **History:** each message from the partner carries `translation` (into your language) once it was translated, else `null`.
+
+```json
+chat.translation: { "message_id": 42, "session_id": 7, "language": "en", "text": "Hello", "source_language": "es" }
+```
+
+Errors: `translation_unavailable` (no provider), `translation_failed` (provider down or language not supported), `message_not_found`. A failed translation never delays or drops the original message.
+
 ## Backend notes
 
 - Handlers register in `app/ws/events.py`: `@registry.on("chat.message") async def handler(conn, data, message_id)`. `auth`, `ping` and `pong` are reserved. The module must be imported in `app/main.py` to register.
