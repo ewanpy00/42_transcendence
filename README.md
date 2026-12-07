@@ -75,3 +75,4 @@ unless you intend to delete the project volumes and their data.
 - [CONTRIBUTING.md](CONTRIBUTING.md) - branches, PRs, folder ownership
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) - architecture and module map
 - [docs/DEVOPS.md](docs/DEVOPS.md) - Docker services, configuration and secrets
+- [docs/OAUTH.md](docs/OAUTH.md) - OAuth login flow and provider setup

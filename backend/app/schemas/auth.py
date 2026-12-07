@@ -25,3 +25,13 @@ class TokenPair(BaseModel):
     refresh_token: str
     token_type: Literal["bearer"] = "bearer"
     expires_in: int = Field(description="Access token lifetime in seconds")
+
+
+class OAuthProviderInfo(BaseModel):
+    name: str = Field(description="Use in the login URL: google, github or 42")
+    label: str
+    login_url: str = Field(description="Send the browser here (full page navigation, not fetch)")
+
+
+class OAuthExchangeRequest(BaseModel):
+    ticket: str = Field(min_length=1, max_length=128, description="The `ticket` query parameter of the frontend callback")

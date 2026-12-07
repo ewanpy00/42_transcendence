@@ -35,7 +35,8 @@ class UserRecord:
     id: int
     email: str
     username: str
-    hashed_password: str
+    # None for accounts created through OAuth: they cannot log in with a password.
+    hashed_password: str | None
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
@@ -43,7 +44,7 @@ class UserRepository(Protocol):
     async def get_by_id(self, user_id: int) -> UserRecord | None: ...
     async def get_by_email(self, email: str) -> UserRecord | None: ...
     async def get_by_username(self, username: str) -> UserRecord | None: ...
-    async def create(self, email: str, username: str, hashed_password: str) -> UserRecord: ...
+    async def create(self, email: str, username: str, hashed_password: str | None) -> UserRecord: ...
 
 
 class InMemoryUserRepository:
@@ -67,7 +68,7 @@ class InMemoryUserRepository:
         wanted = username.lower()
         return next((u for u in self._users.values() if u.username.lower() == wanted), None)
 
-    async def create(self, email: str, username: str, hashed_password: str) -> UserRecord:
+    async def create(self, email: str, username: str, hashed_password: str | None) -> UserRecord:
         user = UserRecord(
             id=next(self._ids),
             email=email,
@@ -120,7 +121,7 @@ class AuthService:
         user = await self._users.get_by_email(email)
         if not verify_password(password, user.hashed_password if user else None):
             raise AuthError("Invalid email or password")
-        return await self._issue_tokens(user)
+        return await self.issue_tokens(user)
 
     async def refresh(self, refresh_token: str) -> TokenPair:
         payload = self._decode_refresh(refresh_token)
@@ -130,13 +131,13 @@ class AuthService:
         user = await self._users.get_by_id(int(payload.sub))
         if user is None:
             raise AuthError("User no longer exists")
-        return await self._issue_tokens(user)
+        return await self.issue_tokens(user)
 
     async def logout(self, refresh_token: str) -> None:
         payload = self._decode_refresh(refresh_token)
         await self._refresh_tokens.remove(payload.jti)
 
-    async def _issue_tokens(self, user: UserRecord) -> TokenPair:
+    async def issue_tokens(self, user: UserRecord) -> TokenPair:
         access_token, _ = create_token(str(user.id), "access")
         refresh_token, refresh = create_token(str(user.id), "refresh")
         await self._refresh_tokens.add(refresh.jti, refresh.sub, refresh.exp)
