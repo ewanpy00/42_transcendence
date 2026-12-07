@@ -14,10 +14,11 @@ from pydantic import ValidationError
 from starlette.websockets import WebSocketState
 
 from app.core.config import get_settings
-from app.core.deps import get_user_repository
+from app.core.deps import get_realtime, get_user_repository
 from app.core.security import InvalidTokenError, decode_token
 from app.services.auth import UserRecord, UserRepository
-from app.ws.events import Envelope, registry
+from app.services.realtime import Realtime
+from app.ws.events import Envelope, LifecycleHook, WsError, registry
 from app.ws.manager import Connection, manager
 
 logger = logging.getLogger("app.ws")
@@ -112,17 +113,30 @@ async def _dispatch(conn: Connection, raw: str | None) -> None:
 
     try:
         await handler(conn, envelope.data, envelope.id)
+    except WsError as exc:
+        await conn.send_error(exc.code, exc.message, reply_to=envelope.id, details=exc.details)
     except ValidationError as exc:
-        await conn.send_error("invalid_data", str(exc), reply_to=envelope.id)
+        errors = exc.errors(include_url=False, include_context=False, include_input=False)
+        summary = "; ".join(f"{'.'.join(map(str, e['loc'])) or 'data'}: {e['msg']}" for e in errors)
+        await conn.send_error("invalid_data", f"Invalid data: {summary}", reply_to=envelope.id, details=errors)
     except Exception:
         logger.exception("Handler for '%s' failed", envelope.type)
         await conn.send_error("internal_error", "Internal server error", reply_to=envelope.id)
+
+
+async def _run_hooks(hooks: list[LifecycleHook], conn: Connection) -> None:
+    for hook in hooks:
+        try:
+            await hook(conn)
+        except Exception:  # one feature's failure must not skip the others' cleanup
+            logger.exception("WebSocket lifecycle hook %s failed", getattr(hook, "__name__", hook))
 
 
 @router.websocket("/ws")
 async def websocket_endpoint(
     websocket: WebSocket,
     users: Annotated[UserRepository, Depends(get_user_repository)],
+    realtime: Annotated[Realtime, Depends(get_realtime)],
 ):
     settings = get_settings()
     await websocket.accept()
@@ -134,7 +148,7 @@ async def websocket_endpoint(
     if user is None:
         return
 
-    conn = Connection(websocket, user.id)
+    conn = Connection(websocket, user.id, realtime)
     activity = _Activity()
     manager.add(conn)
     heartbeat = asyncio.create_task(
@@ -147,6 +161,7 @@ async def websocket_endpoint(
     )
     try:
         await conn.send("auth.ok", {"user_id": user.id})
+        await _run_hooks(registry.connect_hooks, conn)
         while websocket.application_state == WebSocketState.CONNECTED:
             raw = await _receive_text(websocket)
             activity.last_seen = monotonic()
@@ -156,3 +171,4 @@ async def websocket_endpoint(
     finally:
         heartbeat.cancel()
         manager.remove(conn)
+        await _run_hooks(registry.disconnect_hooks, conn)

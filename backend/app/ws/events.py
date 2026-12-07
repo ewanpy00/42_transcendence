@@ -16,6 +16,8 @@ from pydantic import BaseModel, Field
 from app.ws.manager import Connection
 
 Handler = Callable[[Connection, dict[str, Any], str | None], Awaitable[None]]
+# Runs after `auth.ok` (connect) or after the socket is gone (disconnect).
+LifecycleHook = Callable[[Connection], Awaitable[None]]
 
 # Handled by the endpoint itself; feature modules cannot take these names.
 RESERVED_TYPES = frozenset({"auth", "ping", "pong"})
@@ -27,9 +29,30 @@ class Envelope(BaseModel):
     id: str | None = Field(default=None, max_length=64)
 
 
+class WsError(Exception):
+    """Raise from a handler to answer with an `error` event (connection stays open)."""
+
+    def __init__(self, code: str, message: str, details: Any = None):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.details = details
+
+
 class EventRegistry:
     def __init__(self) -> None:
         self._handlers: dict[str, Handler] = {}
+        self.connect_hooks: list[LifecycleHook] = []
+        self.disconnect_hooks: list[LifecycleHook] = []
+
+    def on_connect(self, hook: LifecycleHook) -> LifecycleHook:
+        self.connect_hooks.append(hook)
+        return hook
+
+    def on_disconnect(self, hook: LifecycleHook) -> LifecycleHook:
+        """`manager.is_online(conn.user_id)` tells whether other tabs remain."""
+        self.disconnect_hooks.append(hook)
+        return hook
 
     def on(self, event_type: str) -> Callable[[Handler], Handler]:
         def decorator(handler: Handler) -> Handler:
