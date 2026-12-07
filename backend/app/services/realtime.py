@@ -7,8 +7,14 @@ from dataclasses import dataclass
 
 from redis.asyncio import Redis
 
+from app.core.config import get_settings
 from app.schemas.user import PublicProfile
 from app.services.auth import UserRepository
+from app.services.chat import (
+    ChatSessionRepository,
+    ChatSessionService,
+    InMemoryChatSessionRepository,
+)
 from app.services.matchmaking import MatchmakingQueue, MatchmakingService, QueueEntry
 from app.ws.manager import ConnectionManager, manager
 
@@ -18,17 +24,37 @@ class Realtime:
     users: UserRepository
     connections: ConnectionManager
     matchmaking: MatchmakingService
+    chat: ChatSessionService
 
 
-def build_realtime(users: UserRepository, redis: Redis, connections: ConnectionManager = manager) -> Realtime:
-    async def announce_match(waiting: QueueEntry, joining: QueueEntry) -> None:
+def build_realtime(
+    users: UserRepository,
+    redis: Redis,
+    connections: ConnectionManager = manager,
+    sessions: ChatSessionRepository | None = None,
+) -> Realtime:
+    chat = ChatSessionService(
+        sessions or InMemoryChatSessionRepository(),
+        users,
+        connections,
+        grace_seconds=lambda: get_settings().chat_reconnect_grace_seconds,
+    )
+
+    async def start_chat(waiting: QueueEntry, joining: QueueEntry) -> None:
+        session = await chat.start(waiting.user_id, joining.user_id)
         for me, partner in ((waiting, joining), (joining, waiting)):
             partner_user = await users.get_by_id(partner.user_id)
+            view = await chat.view(session, me.user_id)
             await connections.send_to_user(
                 me.user_id,
                 "matchmaking.matched",
-                {"partner": PublicProfile.from_user(partner_user).model_dump(mode="json")},
+                {
+                    "partner": PublicProfile.from_user(partner_user).model_dump(mode="json"),
+                    "session": view.model_dump(mode="json"),
+                },
             )
 
-    matchmaking = MatchmakingService(MatchmakingQueue(redis), announce_match, connections.is_online)
-    return Realtime(users=users, connections=connections, matchmaking=matchmaking)
+    matchmaking = MatchmakingService(
+        MatchmakingQueue(redis), start_chat, connections.is_online, can_join=chat.is_free
+    )
+    return Realtime(users=users, connections=connections, matchmaking=matchmaking, chat=chat)

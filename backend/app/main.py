@@ -11,7 +11,8 @@ from app.api.v1 import api_router
 from app.api.v1.health import router as health_router
 from app.core.config import get_settings
 from app.services.profile import ProfileIncompleteError
-from app.ws import matchmaking as _ws_matchmaking  # noqa: F401  (registers WS handlers)
+from app.ws import chat as _ws_chat  # noqa: F401  (registers WS handlers)
+from app.ws import matchmaking as _ws_matchmaking  # noqa: F401
 from app.ws.endpoint import router as ws_router
 
 logger = logging.getLogger("app")

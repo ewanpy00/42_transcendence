@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     ws_heartbeat_interval_seconds: float = 25
     ws_heartbeat_timeout_seconds: float = 60
 
+    # Chat (BE-07): how long a partner who lost every tab may take to come back.
+    chat_reconnect_grace_seconds: float = 30
+
     frontend_url: str = "https://localhost"
     cors_origins: list[str] = []
 
