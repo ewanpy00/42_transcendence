@@ -3,6 +3,7 @@ import { Button } from '../components/ui/Button'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../features/auth'
+import OAuthButtons from '../components/auth/OAuthButtons'
 
 function LoginPage() {
   const [email, setEmail] = useState('')
@@ -28,7 +29,7 @@ function LoginPage() {
       setSubmitting(false)
     }
   }
-  
+
   if (session) {
     return <Navigate to="/dashboard" replace />
   }
@@ -62,6 +63,7 @@ function LoginPage() {
           {submitting ? 'Logging in...' : 'Log in'}
         </Button>
       </form>
+      <OAuthButtons />
       <p role="status">{message}</p>
       <p>
         Don't have an account? <Link to="/register">Sign up</Link>

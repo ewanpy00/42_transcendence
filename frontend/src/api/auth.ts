@@ -87,3 +87,22 @@ export async function logout(session: AuthSession): Promise<void> {
     body: { refresh_token: session.refreshToken },
   })
 }
+
+export async function exchangeOAuthTicket(
+  ticket: string
+): Promise<AuthSession> {
+  const tokens = await apiRequest<TokenPair>(
+    '/api/v1/auth/oauth/exchange',
+    {
+      method: 'POST',
+      body: { ticket },
+    }
+  )
+
+  const user = await apiRequest<AuthUser>(
+    '/api/v1/auth/me',
+    { token: tokens.access_token }
+  )
+
+  return toSession(user, tokens)
+}
