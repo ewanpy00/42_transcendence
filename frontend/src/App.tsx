@@ -12,6 +12,7 @@ import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
 import DashboardPage from './pages/DashboardPage'
 import RegisterPage from './pages/RegisterPage'
+import FriendsPage from './pages/FriendsPage'
 
 import { AuthProvider, useAuth } from './features/auth'
 import { SocketProvider } from './socket'
@@ -49,6 +50,7 @@ function App() {
                   path="/dashboard"
                   element={<DashboardPage />}
                 />
+                <Route path="/friends" element={<FriendsPage />} />
               </Route>
             </Route>
           </Routes>

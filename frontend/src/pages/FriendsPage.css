@@ -1,0 +1,139 @@
+
+.friends-page {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 24px 12px;
+}
+
+.friends-header h1 {
+  margin-bottom: 6px;
+}
+
+.friends-header p {
+  color: #6b7280;
+}
+
+.friends-preview-notice {
+  margin: 20px 0;
+  padding: 14px;
+  border: 1px solid #fbbf24;
+  border-radius: 10px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 14px;
+}
+
+.friends-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.friends-tabs button {
+  padding: 12px 18px;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  background: #fff;
+  color: #374151;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.friends-tabs button.active {
+  border-color: #4f46e5;
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+.friends-list {
+  display: grid;
+  gap: 16px;
+}
+
+.friends-list h2 {
+  margin: 12px 0 0;
+  font-size: 21px;
+}
+
+.friend-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.friend-card-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.friend-card-info h3 {
+  margin: 0 0 5px;
+}
+
+.friend-card-info p {
+  margin: 0 0 8px;
+  color: #6b7280;
+}
+
+.friend-profile-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #4f46e5;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.friend-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.friend-status {
+  color: #6b7280;
+  font-size: 14px;
+}
+
+.friends-empty {
+  padding: 26px;
+  border: 1px dashed #d1d5db;
+  border-radius: 12px;
+  color: #6b7280;
+  text-align: center;
+}
+
+.friend-detail {
+  margin-top: 24px;
+  padding: 22px;
+  border: 1px solid #c7d2fe;
+  border-radius: 14px;
+  background: #f8faff;
+}
+
+.friend-detail-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (max-width: 650px) {
+  .friend-card {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .friend-actions {
+    width: 100%;
+  }
+
+  .friends-tabs button {
+    flex: 1;
+  }
+}
