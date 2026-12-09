@@ -1,0 +1,141 @@
+
+.notifications-center {
+  position: relative;
+}
+
+.notifications-bell {
+  position: relative;
+  padding: 10px 14px;
+  border: 1px solid #d1d5db;
+  border-radius: 12px;
+  background: #fff;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.notifications-count {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  min-width: 20px;
+  padding: 3px 5px;
+  border-radius: 20px;
+  background: #ef4444;
+  color: white;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.notifications-panel {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  z-index: 100;
+  width: min(420px, calc(100vw - 32px));
+  max-height: 75vh;
+  overflow-y: auto;
+  padding: 18px;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  background: white;
+  box-shadow: 0 12px 35px rgb(0 0 0 / 12%);
+  color: #111827;
+  text-align: left;
+}
+
+.notifications-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.notifications-header h2 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.notifications-header button {
+  border: 0;
+  background: transparent;
+  color: #4f46e5;
+  cursor: pointer;
+}
+
+.notifications-preview {
+  margin: 14px 0;
+  color: #92400e;
+  font-size: 13px;
+}
+
+.notifications-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.notifications-list {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.notification-item {
+  padding: 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.notification-item--unread {
+  border-color: #c7d2fe;
+  background: #eef2ff;
+}
+
+.notification-content p {
+  margin: 6px 0;
+  color: #4b5563;
+  font-size: 14px;
+}
+
+.notification-content span {
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.notification-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.notifications-empty {
+  padding: 24px;
+  text-align: center;
+  color: #6b7280;
+}
+
+.notifications-toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 200;
+  max-width: calc(100vw - 48px);
+}
+
+.notifications-toast .ui-toast--info {
+  background: #eff6ff;
+  border-color: #3b82f6;
+  color: #1e40af;
+}
+
+@media (max-width: 600px) {
+  .notifications-toast {
+    left: 16px;
+    right: 16px;
+  }
+}
