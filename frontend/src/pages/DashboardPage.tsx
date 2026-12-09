@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '../components/ui/Button'
 import { useAuth } from '../features/auth'
 import { useSocket } from '../socket'
@@ -28,7 +28,9 @@ function DashboardPage() {
       <h1>Dashboard</h1>
       <p>Welcome, {user?.username ?? 'user'}!</p>
       <p>Real-time: {REALTIME_LABELS[status] ?? status}</p>
-
+      <p>
+        <Link to="/profile">Edit my profile</Link>
+      </p>
       <Button onClick={handleLogout}>
         Log out
       </Button>
