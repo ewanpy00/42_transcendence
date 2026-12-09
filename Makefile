@@ -1,6 +1,6 @@
 COMPOSE = docker compose
 
-up:
+up:setup
 	$(COMPOSE) up -d --build
 
 ps:
@@ -12,4 +12,7 @@ down:
 logs:
 	$(COMPOSE) logs -f
 
-.PHONY: up ps down logs
+setup:
+	sh scripts/first_start_setup.sh
+
+.PHONY: up ps down logs setup
