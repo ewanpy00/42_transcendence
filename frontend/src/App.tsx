@@ -11,6 +11,7 @@ import ProtectedRoute from './routes/ProtectedRoute'
 import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
 import DashboardPage from './pages/DashboardPage'
+import MatchmakingPage from './features/matchmaking/MatchmakingPage'
 import RegisterPage from './pages/RegisterPage'
 
 import { AuthProvider, useAuth } from './features/auth'
@@ -45,6 +46,7 @@ function App() {
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
               <Route element={<ProtectedRoute />}>
+                <Route path="/matchmaking" element={<MatchmakingPage />} />
                 <Route
                   path="/dashboard"
                   element={<DashboardPage />}

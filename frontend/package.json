@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "test": "bash scripts/test-ws-client.sh && node --test tests/matchmakingSocket.test.cjs",
     "preview": "vite preview"
   },
   "dependencies": {
