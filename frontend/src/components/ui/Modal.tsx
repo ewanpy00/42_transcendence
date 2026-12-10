@@ -42,7 +42,10 @@ export function Modal({
       ref={dialogRef}
       className="ui-modal"
       aria-labelledby={titleId}
-      onCancel={onClose}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
     >
       <div className="ui-modal-header">
         <h2 id={titleId}>{title}</h2>
